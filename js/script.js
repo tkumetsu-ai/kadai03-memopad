@@ -2,10 +2,67 @@
 let currentBooks = [];
 let currentKeyword = "";
 
-// ⑰ マイ本棚の絞り込み条件（own："all"・"kau"・"katta"、yomu・yonda：この数以上）
-let filter = { own: "all", yomu: 0, yonda: 0 };
+// ⑰ マイ本棚の絞り込み条件（own："all"・"kau"・"katta"、yomu・yonda：この数以上、㉓ text：文字でさがす）
+let filter = { own: "all", yomu: 0, yonda: 0, text: "" };
+// ㉓ さがすの「マイ本棚にある本」に使っているキーワード
+let mineKeyword = "";
 // ⑳ マイ本棚にいま表示している本の一覧（本棚でステータスを変えるときに使う）
 let shelfBooks = [];
+
+// ===== ㉒ ローカルストレージの読み書き =====
+// 同じサイト（github.io）の別のアプリとデータが混ざらないように、保存名の頭に "bookfinder." を付ける
+const STORE_PREFIX = "bookfinder.";
+
+// 読み込む（ないときや壊れているときは fallback を返す）
+function storeGet(name, fallback){
+    try {
+        const value = JSON.parse(localStorage.getItem(STORE_PREFIX + name));
+        return value === null ? fallback : value;
+    } catch (e) {
+        return fallback;
+    }
+}
+
+// 書き込む
+function storeSet(name, value){
+    localStorage.setItem(STORE_PREFIX + name, JSON.stringify(value));
+}
+
+// 前置きなしで保存していたころのデータを、一度だけ新しい保存名に写す
+// （このアプリのデータらしい形のときだけ写す。元のデータは別のアプリのものかもしれないので消さない）
+function migrateStorage(){
+    if (localStorage.getItem(STORE_PREFIX + "migrated")) return;
+    function readOld(name){
+        try { return JSON.parse(localStorage.getItem(name)); } catch (e) { return null; }
+    }
+    function copy(name, value, isValid){
+        if (localStorage.getItem(STORE_PREFIX + name) === null && value !== null && isValid(value)) {
+            storeSet(name, value);
+        }
+    }
+    copy("status", readOld("status"), function(v){
+        if (typeof v !== "object" || Array.isArray(v)) return false;
+        for (const key in v) {
+            const s = v[key];
+            if (!s || typeof s !== "object" || !("katta" in s || "kau" in s || "yomu" in s || "yonda" in s)) return false;
+        }
+        return true;
+    });
+    copy("books", readOld("books"), function(v){
+        return Array.isArray(v) && v.every(function(b){ return b && typeof b.title === "string"; });
+    });
+    copy("saved", readOld("saved"), function(v){
+        return Array.isArray(v) && v.every(function(s){ return s && typeof s.name === "string" && Array.isArray(s.books); });
+    });
+    copy("recent", readOld("recent"), function(v){
+        return Array.isArray(v) && v.every(function(k){ return typeof k === "string"; });
+    });
+    // keyword と total は JSON ではなく、そのままの文字で保存していた
+    copy("keyword", localStorage.getItem("keyword"), function(){ return storeGet("books", null) !== null; });
+    copy("total", Number(localStorage.getItem("total")) || null, function(){ return storeGet("books", null) !== null; });
+    localStorage.setItem(STORE_PREFIX + "migrated", "1");
+}
+migrateStorage();
 
 // ===== 共通の小さな関数 =====
 
@@ -45,6 +102,8 @@ function switchView(view){
         $("#list .status").each(function(){
             $(this).replaceWith(statusHtml(currentBooks[$(this).attr("data-index")], $(this).attr("data-index"), "search"));
         });
+        refreshSearchDecorations();
+        renderMine(mineKeyword);
     }
 }
 
@@ -53,7 +112,7 @@ $(".tab").on("click", function(){
 });
 
 // ===== ⑯ 本ごとのステータス（カウ・カッタ・ヨンダ・ヨム）を保存する =====
-// localStorage の "status" に { 本のキー: { kau: true/false, katta: true/false, yonda: 0〜5, yomu: 0〜5, book: 本の情報 } } の形で保存する
+// localStorage の "bookfinder.status" に { 本のキー: { kau: true/false, katta: true/false, yonda: 0〜5, yomu: 0〜5, book: 本の情報 } } の形で保存する
 // ヨンダは星、ヨムは本のアイコンの数で5段階評価する
 // （⑰ ステータスで検索したときに表に出せるよう、本の情報も一緒に保存する）
 
@@ -64,7 +123,7 @@ function bookKey(book){
 
 // ステータス全体を読み込む（ないときは空のオブジェクト）
 function loadStatus(){
-    return JSON.parse(localStorage.getItem("status")) || {};
+    return storeGet("status", {});
 }
 
 // 古い形のデータをいまの形にそろえる（ヨンダがオンオフだったころのデータは、オンを星1つにする）
@@ -94,7 +153,7 @@ function setStatus(book, status){
         status.book = book;
         all[bookKey(book)] = status;
     }
-    localStorage.setItem("status", JSON.stringify(all));
+    storeSet("status", all);
     updateShelfTotal();
 }
 
@@ -110,7 +169,7 @@ function fillStatusBooks(books){
         }
     }
     if (changed) {
-        localStorage.setItem("status", JSON.stringify(all));
+        storeSet("status", all);
     }
 }
 
@@ -210,6 +269,94 @@ function titleHtml(book){
     return escapeHtml(book.title);
 }
 
+// ===== ㉒ 買った本を目立たせる・同じ作品を見つける =====
+
+// 文字を比べやすい形にそろえる（全角・半角、大文字・小文字、空白や「・」の違いをなくす）
+function normalizeText(str){
+    return String(str || "").normalize("NFKC").toLowerCase().replace(/[\s・･]/g, "");
+}
+
+// 作品を見分けるキー（書名＋著者）。版が違っても同じ作品なら同じキーになる
+// 著者が「不明」の本は、書名だけでは別の作品かもしれないので比べない
+function workKey(book){
+    if (!book || !book.authors || book.authors === "不明") return "";
+    return normalizeText(book.title) + "|" + normalizeText(book.authors);
+}
+
+// 買った本（カッタ）の作品キーの一覧 { 作品キー: [本のキー, …] }
+function ownedWorks(){
+    const works = {};
+    const list = statusList();
+    for (let i = 0; i < list.length; i++){
+        if (!list[i].katta) continue;
+        const wk = workKey(list[i].book);
+        if (!wk) continue;
+        works[wk] = (works[wk] || []).concat(bookKey(list[i].book));
+    }
+    return works;
+}
+
+// 1冊について「買った本か」「同じ作品の別の本を買っているか」を調べる
+function ownInfo(book, works){
+    const katta = getStatus(book).katta;
+    const same = (works[workKey(book)] || []).filter(function(k){ return k !== bookKey(book); });
+    return { katta: katta, sameTitle: !katta && same.length > 0 };
+}
+
+const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ALERT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.5"/></svg>';
+
+// カードの左上に出す目印
+function flagsHtml(info){
+    if (info.katta) {
+        return '<span class="flag flag_katta">' + CHECK_SVG + '購入済み</span>';
+    }
+    if (info.sameTitle) {
+        return '<span class="flag flag_same">' + ALERT_SVG + '同じタイトル・著者の本を持っています（別の版）</span>';
+    }
+    return "";
+}
+
+// 一覧のカードすべてに、目印と背景色を付け直す
+function decorateCards($container, books){
+    const works = ownedWorks();
+    $container.find(".book_card").each(function(){
+        const info = ownInfo(books[$(this).attr("data-index")], works);
+        $(this).toggleClass("is_katta", info.katta).toggleClass("is_same", info.sameTitle);
+        $(this).find(".card_flags").html(flagsHtml(info));
+    });
+}
+
+// 検索結果の一番上に「この中に買った本が○冊あります」とまとめて出す
+function updateOwnedSummary(){
+    const works = ownedWorks();
+    let katta = 0;
+    let same = 0;
+    for (let i = 0; i < currentBooks.length; i++){
+        const info = ownInfo(currentBooks[i], works);
+        if (info.katta) katta++;
+        if (info.sameTitle) same++;
+    }
+    if (katta === 0 && same === 0) {
+        $("#owned_summary").prop("hidden", true);
+        return;
+    }
+    const parts = [];
+    if (katta > 0) parts.push("買った本が " + katta + " 冊");
+    if (same > 0) parts.push("持っている本と同じタイトル・著者の本が " + same + " 冊");
+    let text = "この中に" + parts.join("、") + "あります";
+    if (shownCount < currentBooks.length) {
+        text += "（「もっと見る」で出てくる本も含みます）";
+    }
+    $("#owned_summary").prop("hidden", false).find("span").text(text);
+}
+
+// さがすの一覧の目印とまとめを、すべて新しくする
+function refreshSearchDecorations(){
+    decorateCards($("#list"), currentBooks);
+    updateOwnedSummary();
+}
+
 // ===== ⑧ 検索結果の一覧を表示する =====
 
 // ㉑ 画面に一度に出す件数と、API から一度に受け取る件数
@@ -223,7 +370,9 @@ let apiMore = null;      // API から続きを取れるとき { keyword, nextIn
 
 // 本1冊分のカードを作る
 function cardHtml(book, index){
-    let html = '<article class="book_card">';
+    let html = '<article class="book_card" data-index="' + index + '">';
+    // ㉒ 購入済み・別の版の目印を出す場所（中身は decorateCards で入れる）
+    html += '<div class="card_flags"></div>';
     html += '<div class="book_info">' + coverHtml(book, "large");
     html += '<div class="book_text"><h2 class="book_title">' + titleHtml(book) + '</h2>';
     html += '<p class="book_author">' + escapeHtml(book.authors) + '</p>';
@@ -258,6 +407,7 @@ function showMore(){
     $("#list").append(view);
     shownCount = to;
     updateMore();
+    refreshSearchDecorations();
     // 2回目からは、足した最初の本にフォーカスを移す（キーボードで続きを読めるように）
     if (from > 0) {
         $("#list .book_card").eq(from).find(".book_title a").focus();
@@ -296,7 +446,7 @@ $("#btn_more").on("click", function(){
                 apiMore.total = 0;
             }
             fillStatusBooks(books);
-            localStorage.setItem("books", JSON.stringify(currentBooks));
+            storeSet("books", currentBooks);
             showMore();
         })
         .fail(function(xhr){
@@ -313,6 +463,7 @@ function showMessage(msg){
     apiMore = null;
     $("#list").html('<p class="message">' + escapeHtml(msg) + '</p>');
     $("#more_box").prop("hidden", true);
+    $("#owned_summary").prop("hidden", true);
     $("#result_title").text("キーワードで本をさがそう");
     $("#result_meta").text("ステータスは自動で保存されます");
 }
@@ -333,6 +484,11 @@ function refreshStatus($status, selector){
     // ⑳ マイ本棚で変えたときは、冊数の表示も新しくする
     if (list === "shelf") {
         renderFilters();
+        decorateCards($("#shelf_list"), shelfBooks);
+    } else {
+        // ㉒ カッタにすると、ほかの版の本にも注意が出るので、一覧全体を付け直す
+        refreshSearchDecorations();
+        renderMine(mineKeyword);
     }
 }
 
@@ -400,6 +556,8 @@ function search(str){
         return;
     }
     $("#keyword").val(str);
+    // ㉓ まずマイ本棚から探して出す（通信を待たずにすぐわかる）
+    renderMine(str);
     // ③ キーワードをURL用に変換（はじめは0件目から）
     const q_str = apiUrl(str, 0);
     console.log("serch_url:" +q_str);
@@ -425,9 +583,9 @@ function search(str){
             });
             currentKeyword = str;
             //　⑦ HTMLではなくデータをローカルストレージに保存
-            localStorage.setItem("books", JSON.stringify(books));
-            localStorage.setItem("keyword", str);
-            localStorage.setItem("total", data.totalItems || 0);
+            storeSet("books", books);
+            storeSet("keyword", str);
+            storeSet("total", data.totalItems || 0);
         })
         // ⑤ 通信エラーのとき
         .fail(function(xhr){
@@ -451,14 +609,14 @@ $("#keyword").on("keydown", function(e){
 // ===== ⑲ 最近の検索キーワード（「前回の検索結果を見る」のかわり） =====
 
 function loadRecent(){
-    return JSON.parse(localStorage.getItem("recent")) || [];
+    return storeGet("recent", []);
 }
 
 // 新しいものを先頭に、同じキーワードは1つにして、5つまで残す
 function addRecent(str){
     const recent = loadRecent().filter(function(k){ return k !== str; });
     recent.unshift(str);
-    localStorage.setItem("recent", JSON.stringify(recent.slice(0, 5)));
+    storeSet("recent", recent.slice(0, 5));
     renderRecent();
 }
 
@@ -480,12 +638,12 @@ $("#recent").on("click", ".recent_link", function(){
 
 // 保存した一覧をローカルストレージから読み込む（ないときは空の配列）
 function loadSaved(){
-    return JSON.parse(localStorage.getItem("saved")) || [];
+    return storeGet("saved", []);
 }
 
 // 保存した一覧をローカルストレージに書き込む
 function storeSaved(saved){
-    localStorage.setItem("saved", JSON.stringify(saved));
+    storeSet("saved", saved);
 }
 
 // 保存した一覧を画面に表示する（マイ本棚の左側）
@@ -572,6 +730,7 @@ $("#saved_list").on("click", ".btn_open", function(){
     render(item.books, "「" + item.name + "」", "保存した検索結果");
     currentKeyword = item.keyword;
     $("#keyword").val(item.keyword);
+    renderMine(item.keyword);
 });
 
 // 保存した結果を削除する
@@ -626,11 +785,13 @@ function renderShelf(){
     const books = list.filter(function(s){
         return (filter.own === "all" || ownOf(s) === filter.own)
             && s.yomu >= filter.yomu
-            && s.yonda >= filter.yonda;
+            && s.yonda >= filter.yonda
+            && matchesKeyword(s.book, filter.text);
     });
 
     // 条件を文字にする
     const conditions = [];
+    if (filter.text.trim()) conditions.push("「" + filter.text.trim() + "」を含む");
     if (filter.own === "kau") conditions.push("カウ");
     if (filter.own === "katta") conditions.push("カッタ");
     if (filter.yomu) conditions.push("ヨム" + filter.yomu + "以上");
@@ -652,7 +813,8 @@ function renderShelf(){
     let view = "";
     for (let i = 0; i < shelfBooks.length; i++){
         const book = shelfBooks[i];
-        view += '<article class="book_card shelf_card">';
+        view += '<article class="book_card shelf_card" data-index="' + i + '">';
+        view += '<div class="card_flags"></div>';
         view += '<div class="book_info">' + coverHtml(book, "small");
         view += '<div class="book_text"><h3 class="book_title">' + titleHtml(book) + '</h3>';
         view += '<p class="book_publisher">' + escapeHtml(book.authors) + ' ・ ' + escapeHtml(book.publisher) + '</p></div></div>';
@@ -660,7 +822,65 @@ function renderShelf(){
         view += '</article>';
     }
     $("#shelf_list").html(view);
+    // ㉒ 本棚でも、購入済み・別の版の目印を付ける
+    decorateCards($("#shelf_list"), shelfBooks);
 }
+
+// ===== ㉓ 「持ってたっけ？」をすぐ確かめる =====
+
+// 本が、キーワードの言葉をすべて含んでいるか（書名・著者・出版社から探す。空白で区切ると「かつ」になる）
+function matchesKeyword(book, keyword){
+    const words = String(keyword || "").normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return true;
+    const text = normalizeText(book.title + " " + book.authors + " " + book.publisher);
+    return words.every(function(w){ return text.indexOf(normalizeText(w)) !== -1; });
+}
+
+// マイ本棚の文字検索（打つたびにすぐ絞り込む）
+$("#shelf_keyword").on("input", function(){
+    filter.text = $(this).val();
+    renderShelf();
+});
+
+// さがすの結果の上に「マイ本棚にある本」を出す（Google Books の結果とは分けて出す）
+function renderMine(keyword){
+    mineKeyword = keyword || "";
+    if (!mineKeyword.trim()) {
+        $("#mine_box").prop("hidden", true);
+        return;
+    }
+    const books = statusList().filter(function(s){ return matchesKeyword(s.book, mineKeyword); });
+    $("#mine_box").prop("hidden", false);
+    $("#mine_title").text("「" + mineKeyword + "」に当てはまる本：" + books.length + "冊");
+    $("#btn_mine_open").prop("hidden", books.length === 0);
+    if (books.length === 0) {
+        $("#mine_list").html('<p class="mine_empty">マイ本棚にはありません（まだ持っていない本です）</p>');
+        return;
+    }
+    let view = "";
+    for (let i = 0; i < books.length; i++){
+        const s = books[i];
+        const own = ownOf(s);
+        view += '<div class="mine_row">' + coverHtml(s.book, "small");
+        view += '<div class="book_text"><p class="mine_book_title">' + titleHtml(s.book) + '</p>';
+        view += '<p class="book_publisher">' + escapeHtml(s.book.authors) + ' ・ ' + escapeHtml(s.book.publisher) + '</p></div>';
+        view += '<div class="badges">';
+        if (own) {
+            view += '<span class="badge badge_' + own + '">' + (own === "katta" ? CHECK_SVG + "購入済み" : "カウ（買いたい）") + '</span>';
+        }
+        if (s.yomu) view += '<span class="badge">ヨム ' + s.yomu + '/5</span>';
+        if (s.yonda) view += '<span class="badge">ヨンダ ' + s.yonda + '/5</span>';
+        view += '</div></div>';
+    }
+    $("#mine_list").html(view);
+}
+
+// 「マイ本棚で見る」：マイ本棚に切り替えて、同じキーワードで絞り込む
+$("#btn_mine_open").on("click", function(){
+    filter = { own: "all", yomu: 0, yonda: 0, text: mineKeyword };
+    $("#shelf_keyword").val(mineKeyword);
+    switchView("shelf");
+});
 
 // 入手の条件を選ぶ
 $("#filter_own").on("click", ".chip", function(){
@@ -680,7 +900,8 @@ $(".filter_box").on("click", ".rate_btn", function(){
 
 // 条件をクリア
 $("#btn_filter_clear").on("click", function(){
-    filter = { own: "all", yomu: 0, yonda: 0 };
+    filter = { own: "all", yomu: 0, yonda: 0, text: "" };
+    $("#shelf_keyword").val("");
     renderShelf();
 });
 
@@ -688,12 +909,14 @@ $("#btn_filter_clear").on("click", function(){
 renderRecent();
 updateShelfTotal();
 // ⑥⑲ 前回の検索結果があれば、そのまま表示する
-const books_before = JSON.parse(localStorage.getItem("books"));
-if (books_before) {
-    currentKeyword = localStorage.getItem("keyword") || "";
+const books_before = storeGet("books", null);
+if (Array.isArray(books_before)) {
+    currentKeyword = storeGet("keyword", "");
     $("#keyword").val(currentKeyword);
+    // ㉓ マイ本棚にある本も一緒に出す
+    renderMine(currentKeyword);
     // ㉑ 全件数を覚えていれば、前回の続きも API から取れるようにする
-    const total = Number(localStorage.getItem("total")) || 0;
+    const total = Number(storeGet("total", 0)) || 0;
     const more = (currentKeyword && total > 0)
         ? { keyword: currentKeyword, nextIndex: Math.ceil(books_before.length / FETCH_SIZE) * FETCH_SIZE, total: total }
         : null;

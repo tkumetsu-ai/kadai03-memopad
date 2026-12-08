@@ -36,8 +36,21 @@
     <main>
         <!-- ===== さがす ===== -->
         <section class="view_search">
+            <!-- ㉓ まずマイ本棚から探した結果を出す（「持ってたっけ？」をすぐ確かめられるように） -->
+            <section class="panel mine_box" id="mine_box" aria-labelledby="mine_title" hidden>
+                <div class="mine_head">
+                    <div>
+                        <p class="section_label">マイ本棚</p>
+                        <h2 class="mine_title" id="mine_title"></h2>
+                    </div>
+                    <button class="btn_text" id="btn_mine_open">マイ本棚で見る</button>
+                </div>
+                <div id="mine_list"></div>
+            </section>
+
             <div class="result_head">
                 <div>
+                    <p class="section_label">Google Books</p>
                     <h1 class="result_title" id="result_title">キーワードで本をさがそう</h1>
                     <p class="result_meta" id="result_meta">ステータスは自動で保存されます</p>
                 </div>
@@ -54,6 +67,11 @@
                 <button class="btn_primary" id="btn_save">保存する</button>
                 <button class="btn_text" id="btn_save_cancel">やめる</button>
             </div>
+
+            <!-- ㉒ この中に買った本があれば、まとめて知らせる -->
+            <p class="owned_summary" id="owned_summary" role="status" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span></span>
+            </p>
 
             <!-- ⑲ 表をやめて、本をカードで並べる -->
             <div class="book_list" id="list">
@@ -76,6 +94,11 @@
             <div class="shelf_main">
                 <!-- ⑰ ステータスで絞り込む（押すとすぐに結果が変わる） -->
                 <section class="panel filter_box" aria-label="絞り込み">
+                    <!-- ㉓ 本棚の中を文字でさがす -->
+                    <div class="filter_row">
+                        <label class="filter_label" for="shelf_keyword">さがす</label>
+                        <input type="search" id="shelf_keyword" placeholder="本棚の中を書名・著者・出版社でさがす">
+                    </div>
                     <div class="filter_row">
                         <span class="filter_label">入手</span>
                         <div class="chips" id="filter_own"></div>
