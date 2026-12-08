@@ -2,59 +2,59 @@
 let currentBooks = [];
 let currentKeyword = "";
 
-// ⑧ 本の一覧を表示する関数（検索時・前回の結果の両方で使う）
-function render(books){
-    currentBooks = books;
-    let view = "";
-    for (let i = 0; i < books.length; i++){
-        view += '<tr>';
-        // ⑭ 表紙画像（ない本は「画像なし」）
-        if (books[i].thumbnail) {
-            view += '<td><img src="' + books[i].thumbnail + '" alt="表紙" class="cover"></td>';
-        } else {
-            view += '<td class="no_image">画像なし</td>';
-        }
-        // ⑭ 題名を詳細ページへのリンクにする（新しいタブで開く）
-        if (books[i].link) {
-            view += '<td><a href="' + books[i].link + '" target="_blank" rel="noopener">' + books[i].title + '</a></td>';
-        } else {
-            view += '<td>' + books[i].title + '</td>';
-        }
-        view += '<td>' + books[i].authors + '</td>';
-        view += '<td>' + books[i].publisher + '</td>';
-        // ⑯ ステータス（カッタ・ヨンダ・ヨム）
-        view += '<td>' + statusHtml(books[i], i) + '</td>';
-        view += '</tr>';
-    }
-    $("#list").html(view);
-    fillStatusBooks(books);
+// ⑰ マイ本棚の絞り込み条件（own："all"・"kau"・"katta"、yomu・yonda：この数以上）
+let filter = { own: "all", yomu: 0, yonda: 0 };
+// ⑳ マイ本棚にいま表示している本の一覧（本棚でステータスを変えるときに使う）
+let shelfBooks = [];
+
+// ===== 共通の小さな関数 =====
+
+// ⑲ API や利用者が入力した文字を HTML に入れるときは、タグとして動かないように置きかえる
+function escapeHtml(str){
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
-// ⑰ 本の情報がない古いステータスに、表示した本の情報を補う
-function fillStatusBooks(books){
-    const all = loadStatus();
-    let changed = false;
-    for (let i = 0; i < books.length; i++){
-        const s = all[bookKey(books[i])];
-        if (s && !s.book) {
-            s.book = books[i];
-            changed = true;
-        }
-    }
-    if (changed) {
-        localStorage.setItem("status", JSON.stringify(all));
+// ⑲ alert のかわりに、画面の下に少しだけお知らせを出す
+let toastTimer = null;
+function showToast(msg){
+    $("#toast").text(msg).addClass("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){
+        $("#toast").removeClass("show");
+    }, 2600);
+}
+
+// ⑲ 「さがす」と「マイ本棚」を切り替える
+function switchView(view){
+    $(".view_search").prop("hidden", view !== "search");
+    $(".view_shelf").prop("hidden", view !== "shelf");
+    $(".tab").each(function(){
+        const on = $(this).attr("data-view") === view;
+        $(this).toggleClass("on", on).attr("aria-pressed", on);
+    });
+    if (view === "shelf") {
+        renderShelf();
+        renderSaved();
+    } else {
+        // ⑳ マイ本棚で変えたステータスを、さがすの一覧にも反映する
+        $("#list .status").each(function(){
+            $(this).replaceWith(statusHtml(currentBooks[$(this).attr("data-index")], $(this).attr("data-index"), "search"));
+        });
     }
 }
 
-// ⑪ メッセージを表の中に1行で表示する関数
-function showMessage(msg){
-    currentBooks = [];
-    $("#list").html('<tr><td colspan="5" class="message">' + msg + '</td></tr>');
-}
+$(".tab").on("click", function(){
+    switchView($(this).attr("data-view"));
+});
 
 // ===== ⑯ 本ごとのステータス（カウ・カッタ・ヨンダ・ヨム）を保存する =====
 // localStorage の "status" に { 本のキー: { kau: true/false, katta: true/false, yonda: 0〜5, yomu: 0〜5, book: 本の情報 } } の形で保存する
-// ヨンダは星（★）、ヨムは本のアイコン（📖）の数で5段階評価する
+// ヨンダは星、ヨムは本のアイコンの数で5段階評価する
 // （⑰ ステータスで検索したときに表に出せるよう、本の情報も一緒に保存する）
 
 // 本を見分けるキー（GoogleBooks の ID。古い保存データで ID がない本はリンクや題名で代用）
@@ -95,189 +95,385 @@ function setStatus(book, status){
         all[bookKey(book)] = status;
     }
     localStorage.setItem("status", JSON.stringify(all));
+    updateShelfTotal();
 }
 
-// 5段階評価の1行分の HTML を作る（type は "yonda" か "yomu"）
-function ratingHtml(type, label, icon, value){
-    let html = '<div class="rating rating_' + type + '" data-type="' + type + '">';
-    html += '<span class="rating_label">' + label + '</span>';
-    for (let n = 1; n <= 5; n++){
-        html += '<button class="rating_icon' + (n <= value ? ' on' : '') + '" data-value="' + n + '" title="' + n + '">' + icon + '</button>';
+// ⑰ 本の情報がない古いステータスに、表示した本の情報を補う
+function fillStatusBooks(books){
+    const all = loadStatus();
+    let changed = false;
+    for (let i = 0; i < books.length; i++){
+        const s = all[bookKey(books[i])];
+        if (s && !s.book) {
+            s.book = books[i];
+            changed = true;
+        }
     }
-    html += '</div>';
+    if (changed) {
+        localStorage.setItem("status", JSON.stringify(all));
+    }
+}
+
+// ステータスを付けた本（本の情報があるもの）をすべて取り出す
+function statusList(){
+    const all = loadStatus();
+    const list = [];
+    for (const key in all) {
+        const s = normalizeStatus(all[key]);
+        if (s.book) {
+            list.push(s);
+        }
+    }
+    return list;
+}
+
+// ⑲ タブの「マイ本棚 ○冊」を更新する
+function updateShelfTotal(){
+    $("#shelf_total").text(statusList().length + "冊");
+}
+
+// ===== ⑲ ステータス欄の部品 =====
+
+// アイコンの形（SVG）。オンは塗りつぶし、オフは線だけにして、色だけに頼らず見分けられるようにする
+const ICONS = {
+    yomu:  '<path d="M2 5.5c2.5-1.2 6-1.2 10 1 4-2.2 7.5-2.2 10-1v13c-2.5-1.2-6-1.2-10 1-4-2.2-7.5-2.2-10-1z"/><path class="spine" d="M12 6.5v13"/>',
+    yonda: '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/>'
+};
+const RATING_NAMES = { yomu: "ヨム", yonda: "ヨンダ" };
+
+// 5段階評価のボタンを5つ作る（type は "yomu" か "yonda"）
+function ratingButtons(type, value){
+    let html = "";
+    for (let n = 1; n <= 5; n++){
+        const on = n <= value;
+        html += '<button class="rate_btn rate_' + type + (on ? ' on' : '') + '" data-type="' + type + '" data-value="' + n + '"'
+              + ' aria-label="' + RATING_NAMES[type] + ' ' + n + '" aria-pressed="' + on + '">'
+              + '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[type] + '</svg></button>';
+    }
     return html;
+}
+
+// 評価の数を文字にする
+function ratingText(value){
+    return value > 0 ? value + " / 5" : "未評価";
+}
+
+// 入手の状況（なし・カウ・カッタ）を1つの値にする
+function ownOf(s){
+    if (s.katta) return "katta";
+    if (s.kau) return "kau";
+    return "";
 }
 
 // ステータス欄の HTML を作る
-function statusHtml(book, index){
+// （⑳ list は "search"（さがすの一覧）か "shelf"（マイ本棚の一覧）。どちらの一覧の何番目の本かを覚えておく）
+function statusHtml(book, index, list){
     const s = getStatus(book);
-    let html = '<div class="status" data-index="' + index + '">';
-    html += '<div class="marks">';
-    html += '<button class="mark btn_kau' + (s.kau ? ' on' : '') + '" data-type="kau">カウ</button>';
-    html += '<button class="mark btn_katta' + (s.katta ? ' on' : '') + '" data-type="katta">カッタ</button>';
+    const own = ownOf(s);
+    const segs = [
+        { value: "",      label: "なし",   sub: "" },
+        { value: "kau",   label: "カウ",   sub: "買いたい" },
+        { value: "katta", label: "カッタ", sub: "買った" }
+    ];
+    let html = '<div class="status" data-list="' + (list || "search") + '" data-index="' + index + '">';
+    // ⑲ カウとカッタは同時に選べないので、3つから1つを選ぶ切り替えボタンにする
+    html += '<div class="segs" role="group" aria-label="入手の状況">';
+    for (let i = 0; i < segs.length; i++){
+        const on = segs[i].value === own;
+        html += '<button class="seg seg_' + (segs[i].value || "none") + (on ? ' on' : '') + '" data-own="' + segs[i].value + '" aria-pressed="' + on + '">'
+              + segs[i].label + (segs[i].sub ? '<small>' + segs[i].sub + '</small>' : '') + '</button>';
+    }
     html += '</div>';
-    html += ratingHtml("yonda", "ヨンダ", "★", s.yonda);
-    html += ratingHtml("yomu", "ヨム", "📖", s.yomu);
+    html += '<div class="rating_row"><span class="rating_label"><b>ヨム</b>読みたい度</span>'
+          + '<div class="rating">' + ratingButtons("yomu", s.yomu) + '</div>'
+          + '<span class="rating_text">' + ratingText(s.yomu) + '</span></div>';
+    html += '<div class="rating_row"><span class="rating_label"><b>ヨンダ</b>読んだ評価</span>'
+          + '<div class="rating">' + ratingButtons("yonda", s.yonda) + '</div>'
+          + '<span class="rating_text">' + ratingText(s.yonda) + '</span></div>';
     html += '</div>';
     return html;
 }
 
-// カウ・カッタのマークをクリックしたらオンオフを切り替える
-// （カウとカッタは同時にオンにしない。片方をオンにしたら、もう片方はオフにする）
-$("#list").on("click", ".mark", function(){
-    const $status = $(this).closest(".status");
-    const book = currentBooks[$status.attr("data-index")];
-    const type = $(this).attr("data-type");
-    const other = (type === "kau") ? "katta" : "kau";
-    const s = getStatus(book);
-    s[type] = !s[type];
-    if (s[type]) {
-        s[other] = false;
+// 表紙（ない本は「画像なし」）
+function coverHtml(book, size){
+    if (book.thumbnail) {
+        return '<img src="' + escapeHtml(book.thumbnail) + '" alt="" class="cover cover_' + size + '">';
     }
-    setStatus(book, s);
-    $status.find(".btn_kau").toggleClass("on", s.kau);
-    $status.find(".btn_katta").toggleClass("on", s.katta);
-});
+    return '<div class="cover cover_' + size + ' no_image">画像なし</div>';
+}
 
-// ヨンダの星・ヨムの本アイコンをクリックしたら、その数で評価する（同じ数をもう一度押すと 0 に戻す）
-$("#list").on("click", ".rating_icon", function(){
-    const $rating = $(this).closest(".rating");
-    const type = $rating.attr("data-type");
-    const book = currentBooks[$(this).closest(".status").attr("data-index")];
-    const s = getStatus(book);
-    const value = Number($(this).attr("data-value"));
-    s[type] = (s[type] === value) ? 0 : value;
-    setStatus(book, s);
-    $rating.find(".rating_icon").each(function(){
-        $(this).toggleClass("on", Number($(this).attr("data-value")) <= s[type]);
-    });
-});
-
-// ===== ⑰ ステータスで本を検索する =====
-
-// 検索条件でも、カウとカッタは片方だけ選べるようにする
-$("#filter_kau, #filter_katta").on("change", function(){
-    if ($(this).prop("checked")) {
-        const otherId = (this.id === "filter_kau") ? "#filter_katta" : "#filter_kau";
-        $(otherId).prop("checked", false);
+// 題名（詳細ページへのリンク。新しいタブで開く）
+function titleHtml(book){
+    if (book.link) {
+        return '<a href="' + escapeHtml(book.link) + '" target="_blank" rel="noopener">' + escapeHtml(book.title) + '</a>';
     }
-});
+    return escapeHtml(book.title);
+}
 
-$("#btn_status_search").on("click", function(){
-    const kau = $("#filter_kau").prop("checked");
-    const katta = $("#filter_katta").prop("checked");
-    const yonda = Number($("#filter_yonda").val());
-    const yomu = Number($("#filter_yomu").val());
+// ===== ⑧ 検索結果の一覧を表示する =====
 
-    // 条件に合う本を集める（条件はすべて満たすもの。何も選ばないときはステータスのある本すべて）
-    const all = loadStatus();
-    const books = [];
-    for (const key in all) {
-        const s = normalizeStatus(all[key]);
-        if (!s.book) continue;            // 本の情報がない古いデータは出せないので飛ばす
-        if (kau && !s.kau) continue;
-        if (katta && !s.katta) continue;
-        if (s.yonda < yonda) continue;
-        if (s.yomu < yomu) continue;
-        books.push(s.book);
+// ㉑ 画面に一度に出す件数と、API から一度に受け取る件数
+const PAGE_SIZE = 10;
+const FETCH_SIZE = 20;
+
+// ㉑ 「もっと見る」のための情報
+let shownCount = 0;      // いま画面に出している件数
+let resultMeta = "";     // 見出しの下に出す説明
+let apiMore = null;      // API から続きを取れるとき { keyword, nextIndex, total }。取れないときは null
+
+// 本1冊分のカードを作る
+function cardHtml(book, index){
+    let html = '<article class="book_card">';
+    html += '<div class="book_info">' + coverHtml(book, "large");
+    html += '<div class="book_text"><h2 class="book_title">' + titleHtml(book) + '</h2>';
+    html += '<p class="book_author">' + escapeHtml(book.authors) + '</p>';
+    html += '<p class="book_publisher">' + escapeHtml(book.publisher) + '</p></div></div>';
+    html += statusHtml(book, index);
+    html += '</article>';
+    return html;
+}
+
+// ⑲ 本を1冊ずつカードにして並べる（㉑ はじめは10件だけ出す）
+// more には API から続きを取るための情報を渡す（保存した結果などは null）
+function render(books, title, meta, more){
+    currentBooks = books;
+    resultMeta = meta || "ステータスは自動で保存されます";
+    apiMore = more || null;
+    shownCount = 0;
+    $("#list").empty();
+    // ⑲ いま何を表示しているかを見出しに出す
+    $("#result_title").text(title);
+    showMore();
+    fillStatusBooks(books);
+}
+
+// ㉑ まだ出していない本を、次の10件まで画面に足す
+function showMore(){
+    const from = shownCount;
+    const to = Math.min(shownCount + PAGE_SIZE, currentBooks.length);
+    let view = "";
+    for (let i = from; i < to; i++){
+        view += cardHtml(currentBooks[i], i);
     }
+    $("#list").append(view);
+    shownCount = to;
+    updateMore();
+    // 2回目からは、足した最初の本にフォーカスを移す（キーボードで続きを読めるように）
+    if (from > 0) {
+        $("#list .book_card").eq(from).find(".book_title a").focus();
+    }
+}
 
-    // 検索条件を文字にする（保存名にも使う）
-    const conditions = [];
-    if (kau) conditions.push("カウ");
-    if (katta) conditions.push("カッタ");
-    if (yonda > 0) conditions.push("ヨンダ" + yonda + "以上");
-    if (yomu > 0) conditions.push("ヨム" + yomu + "以上");
-    const label = "ステータス：" + (conditions.length > 0 ? conditions.join("・") : "すべて");
+// ㉑ 件数の表示と「もっと見る」ボタンを新しくする
+function updateMore(){
+    // API の全件数がわかるときはそれを、わからないときは受け取った件数を出す
+    const total = apiMore ? Math.max(apiMore.total, currentBooks.length) : currentBooks.length;
+    $("#result_meta").text(shownCount + "件を表示（全" + total + "件） ・ " + resultMeta);
+    const hasMore = shownCount < currentBooks.length || (apiMore !== null && apiMore.nextIndex < apiMore.total);
+    $("#more_box").prop("hidden", !hasMore);
+    $("#btn_more").prop("disabled", false).text("もっと見る");
+}
 
-    if (books.length === 0) {
-        showMessage("「" + label + "」に当てはまる本はありません");
+// ㉑ 「もっと見る」ボタン
+$("#btn_more").on("click", function(){
+    // 受け取り済みの本がまだ残っていれば、それを出す
+    if (shownCount < currentBooks.length) {
+        showMore();
         return;
     }
-    render(books);
-    currentKeyword = "";
-    $("#save_name").val(label);
+    // 出し切ったら、API から次の20件を受け取る
+    if (apiMore === null || apiMore.nextIndex >= apiMore.total) return;
+    $("#btn_more").prop("disabled", true).text("読み込み中…");
+    $.getJSON(apiUrl(apiMore.keyword, apiMore.nextIndex))
+        .done(function(data){
+            // 同じ本が二重に返ってくることがあるので、まだない本だけ足す
+            const ids = currentBooks.map(function(b){ return b.id; });
+            const books = toBooks(data.items || []).filter(function(b){ return ids.indexOf(b.id) === -1; });
+            currentBooks = currentBooks.concat(books);
+            apiMore.nextIndex += FETCH_SIZE;
+            // もう本が返ってこないときは、続きはないものとする
+            if (!data.items || data.items.length === 0) {
+                apiMore.total = 0;
+            }
+            fillStatusBooks(books);
+            localStorage.setItem("books", JSON.stringify(currentBooks));
+            showMore();
+        })
+        .fail(function(xhr){
+            console.error("取得失敗:", xhr.status, xhr.responseJSON);
+            updateMore();
+            showToast("続きの読み込みに失敗しました（エラーコード：" + xhr.status + "）");
+        });
 });
 
-// データを読み込む
-$("#btn_search").on("click", function(){
-    const str = $("#keyword").val();
+// ⑪ メッセージを一覧の場所に表示する関数
+function showMessage(msg){
+    currentBooks = [];
+    shownCount = 0;
+    apiMore = null;
+    $("#list").html('<p class="message">' + escapeHtml(msg) + '</p>');
+    $("#more_box").prop("hidden", true);
+    $("#result_title").text("キーワードで本をさがそう");
+    $("#result_meta").text("ステータスは自動で保存されます");
+}
+
+// ⑳ ステータス欄がどの本のものかを調べる（さがすの一覧か、マイ本棚の一覧か）
+function bookOfStatus($status){
+    const books = $status.attr("data-list") === "shelf" ? shelfBooks : currentBooks;
+    return books[$status.attr("data-index")];
+}
+
+// ステータス欄を作り直し、押したボタンにフォーカスを戻す（キーボードで操作している人のため）
+function refreshStatus($status, selector){
+    const index = $status.attr("data-index");
+    const list = $status.attr("data-list");
+    const $new = $(statusHtml(bookOfStatus($status), index, list));
+    $status.replaceWith($new);
+    $new.find(selector).focus();
+    // ⑳ マイ本棚で変えたときは、冊数の表示も新しくする
+    if (list === "shelf") {
+        renderFilters();
+    }
+}
+
+// カウ・カッタ・なし を選ぶ（さがす・マイ本棚のどちらでも使う）
+$("#list, #shelf_list").on("click", ".seg", function(){
+    const $status = $(this).closest(".status");
+    const book = bookOfStatus($status);
+    const own = $(this).attr("data-own");
+    const s = getStatus(book);
+    s.kau = (own === "kau");
+    s.katta = (own === "katta");
+    setStatus(book, s);
+    refreshStatus($status, '.seg[data-own="' + own + '"]');
+});
+
+// ヨム・ヨンダのアイコンを押したら、その数で評価する（同じ数をもう一度押すと 0 に戻す）
+$("#list, #shelf_list").on("click", ".rate_btn", function(){
+    const $status = $(this).closest(".status");
+    const book = bookOfStatus($status);
+    const type = $(this).attr("data-type");
+    const value = Number($(this).attr("data-value"));
+    const s = getStatus(book);
+    s[type] = (s[type] === value) ? 0 : value;
+    setStatus(book, s);
+    refreshStatus($status, '.rate_btn[data-type="' + type + '"][data-value="' + value + '"]');
+});
+
+// ===== キーワードで検索する =====
+
+// ③ 検索の URL を作る（㉑ maxResults：受け取る件数、startIndex：何件目から受け取るか）
+function apiUrl(str, startIndex){
+    return "https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(str)
+         + "&langRestrict=ja&maxResults=" + FETCH_SIZE + "&startIndex=" + startIndex
+         + "&key=AIzaSyCOg6fCj03LGJGtQe-ygqdBQVC3xRkmr-g";
+}
+
+// ⑦ API の結果から、必要な情報だけを取り出して配列にする
+function toBooks(items){
+    const books = [];
+    for (let i = 0; i < items.length; i++){
+        let item = items[i];
+        // ⑭ 表紙画像のURL（ない本もある。http は https にそろえる）
+        const images = item.volumeInfo.imageLinks;
+        const thumbnail = images ? images.thumbnail.replace("http://", "https://") : "";
+        books.push({
+            // ⑯ ステータスを本ごとに保存するための ID
+            id: item.id,
+            title: item.volumeInfo.title,
+            // ② 情報がないときは「不明」と表示
+            authors: (item.volumeInfo.authors || ["不明"]).join(", "),
+            publisher: item.volumeInfo.publisher || "不明",
+            thumbnail: thumbnail,
+            link: item.volumeInfo.infoLink || ""
+        });
+    }
+    return books;
+}
+
+function search(str){
     console.log("keyword:" + str);
     // ④ 空欄チェック
     if (str.trim() === "") {
-        alert("キーワードを入力してください");
+        showToast("キーワードを入力してください");
+        $("#keyword").focus();
         return;
     }
-    // ③ キーワードをURL用に変換
-    const q_str = "https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(str) + "&langRestrict=ja&key=AIzaSyCOg6fCj03LGJGtQe-ygqdBQVC3xRkmr-g";
+    $("#keyword").val(str);
+    // ③ キーワードをURL用に変換（はじめは0件目から）
+    const q_str = apiUrl(str, 0);
     console.log("serch_url:" +q_str);
+    $("#list").html('<p class="message">検索しています…</p>');
+    $("#more_box").prop("hidden", true);
     //JSONを取得
     $.getJSON(q_str)
         .done(function(data){
             console.dir(data);
+            addRecent(str);
             // ① 0件のとき
             if (!data.items) {
-                showMessage("見つかりませんでした");
+                showMessage("「" + str + "」に当てはまる本は見つかりませんでした");
                 return;
             }
             // ⑦ 必要な情報だけを取り出して配列にする
-            const books = [];
-            for (let i = 0; i<data.items.length; i++){
-                let item = data.items[i];
-                // ⑭ 表紙画像のURL（ない本もある。http は https にそろえる）
-                const images = item.volumeInfo.imageLinks;
-                const thumbnail = images ? images.thumbnail.replace("http://", "https://") : "";
-                books.push({
-                    // ⑯ ステータスを本ごとに保存するための ID
-                    id: item.id,
-                    title: item.volumeInfo.title,
-                    // ② 情報がないときは「不明」と表示
-                    authors: (item.volumeInfo.authors || ["不明"]).join(", "),
-                    publisher: item.volumeInfo.publisher || "不明",
-                    thumbnail: thumbnail,
-                    link: item.volumeInfo.infoLink || ""
-                });
-            }
-            //　検索結果を出力
-            render(books);
-            // ⑮ 保存名の欄にキーワードを入れておく（そのまま保存もできる）
+            const books = toBooks(data.items);
+            //　検索結果を出力（㉑ 続きを取るための情報も渡す）
+            render(books, "「" + str + "」の検索結果", "", {
+                keyword: str,
+                nextIndex: FETCH_SIZE,
+                total: data.totalItems || 0
+            });
             currentKeyword = str;
-            $("#save_name").val(str);
             //　⑦ HTMLではなくデータをローカルストレージに保存
             localStorage.setItem("books", JSON.stringify(books));
             localStorage.setItem("keyword", str);
+            localStorage.setItem("total", data.totalItems || 0);
         })
         // ⑤ 通信エラーのとき
         .fail(function(xhr){
             console.error("取得失敗:", xhr.status, xhr.responseJSON);
             showMessage("検索に失敗しました（エラーコード：" + xhr.status + "）");
         });
+}
+
+$("#btn_search").on("click", function(){
+    search($("#keyword").val());
 });
 
 // ⑬ 入力欄で Enter キーを押したら検索する
 $("#keyword").on("keydown", function(e){
     // 日本語の変換を確定する Enter では検索しない
     if (e.key === "Enter" && !e.originalEvent.isComposing) {
-        $("#btn_search").click();
+        search($("#keyword").val());
     }
 });
 
-//　前回の検索結果を読み込む
-$("#btn_search_before").on("click", function(){
-    //ローカルストレージから前回の検索結果を読み込む
-    const books_before = JSON.parse(localStorage.getItem("books"));
-    console.log("books_before:", books_before);
-    // ⑥ 前回の結果がないとき
-    if (!books_before) {
-        showMessage("前回の検索結果はありません");
-        return;
+// ===== ⑲ 最近の検索キーワード（「前回の検索結果を見る」のかわり） =====
+
+function loadRecent(){
+    return JSON.parse(localStorage.getItem("recent")) || [];
+}
+
+// 新しいものを先頭に、同じキーワードは1つにして、5つまで残す
+function addRecent(str){
+    const recent = loadRecent().filter(function(k){ return k !== str; });
+    recent.unshift(str);
+    localStorage.setItem("recent", JSON.stringify(recent.slice(0, 5)));
+    renderRecent();
+}
+
+function renderRecent(){
+    const recent = loadRecent();
+    $("#recent").empty();
+    if (recent.length === 0) return;
+    $("#recent").append("最近の検索：");
+    for (let i = 0; i < recent.length; i++){
+        $("#recent").append($('<button class="recent_link"></button>').text(recent[i]));
     }
-    // ⑦ 前回のキーワードを入力欄に戻す
-    $("#keyword").val(localStorage.getItem("keyword"));
-    // 前回の検索結果を出力
-    render(books_before);
-    currentKeyword = localStorage.getItem("keyword") || "";
-    $("#save_name").val(currentKeyword);
+}
+
+$("#recent").on("click", ".recent_link", function(){
+    search($(this).text());
 });
 
 // ===== ⑮ 検索結果に名前をつけて保存する =====
@@ -292,7 +488,7 @@ function storeSaved(saved){
     localStorage.setItem("saved", JSON.stringify(saved));
 }
 
-// 保存した一覧を画面に表示する
+// 保存した一覧を画面に表示する（マイ本棚の左側）
 function renderSaved(){
     const saved = loadSaved();
     $("#saved_list").empty();
@@ -302,24 +498,41 @@ function renderSaved(){
     }
     for (let i = 0; i < saved.length; i++){
         // 名前は利用者が入力した文字なので、.text() で安全に表示する
-        const $open = $('<button class="btn_open"></button>')
-            .text(saved[i].name + "（" + saved[i].books.length + "件）")
-            .attr("data-index", i);
-        const $del = $('<button class="btn_delete" title="削除">×</button>')
-            .attr("data-index", i);
-        $("#saved_list").append($("<li></li>").append($open, $del));
+        const $open = $('<button class="btn_open"></button>').text(saved[i].name).attr("data-index", i);
+        const $count = $('<span class="saved_count"></span>').text(saved[i].books.length + "件");
+        const $del = $('<button class="btn_delete">×</button>')
+            .attr({ "data-index": i, "aria-label": "「" + saved[i].name + "」を削除" });
+        $("#saved_list").append($("<li></li>").append($open, $count, $del));
     }
 }
 
-// 「この結果を保存」ボタン
-$("#btn_save").on("click", function(){
-    const name = $("#save_name").val().trim();
+// 保存の入力欄を開け閉めする
+function toggleSaveForm(open){
+    $("#save_form").prop("hidden", !open);
+    $("#btn_save_open").attr("aria-expanded", open);
+    if (open) {
+        $("#save_name").val(currentKeyword).focus();
+    }
+}
+
+$("#btn_save_open").on("click", function(){
     if (currentBooks.length === 0) {
-        alert("保存する検索結果がありません。先に検索してください");
+        showToast("保存する検索結果がありません。先に検索してください");
         return;
     }
+    toggleSaveForm($("#save_form").prop("hidden"));
+});
+
+$("#btn_save_cancel").on("click", function(){
+    toggleSaveForm(false);
+});
+
+// 「保存する」ボタン
+$("#btn_save").on("click", function(){
+    const name = $("#save_name").val().trim();
     if (name === "") {
-        alert("保存する名前を入力してください");
+        showToast("保存する名前を入力してください");
+        $("#save_name").focus();
         return;
     }
     const saved = loadSaved();
@@ -340,8 +553,8 @@ $("#btn_save").on("click", function(){
         saved.push(data);
     }
     storeSaved(saved);
-    renderSaved();
-    alert("「" + name + "」として保存しました");
+    toggleSaveForm(false);
+    showToast("「" + name + "」として保存しました");
 });
 
 // 保存名の入力欄で Enter キーを押したら保存する
@@ -351,13 +564,14 @@ $("#save_name").on("keydown", function(e){
     }
 });
 
-// 保存した結果を開く（ボタンはあとから作られるので、親の #saved_list でクリックを受け取る）
+// 保存した結果を開く（「さがす」に切り替えて表示する）
 $("#saved_list").on("click", ".btn_open", function(){
     const item = loadSaved()[$(this).attr("data-index")];
-    render(item.books);
+    switchView("search");
+    toggleSaveForm(false);
+    render(item.books, "「" + item.name + "」", "保存した検索結果");
     currentKeyword = item.keyword;
     $("#keyword").val(item.keyword);
-    $("#save_name").val(item.name);
 });
 
 // 保存した結果を削除する
@@ -367,10 +581,121 @@ $("#saved_list").on("click", ".btn_delete", function(){
     if (!confirm("「" + saved[index].name + "」を削除しますか？")) {
         return;
     }
+    const name = saved[index].name;
     saved.splice(index, 1);
     storeSaved(saved);
     renderSaved();
+    showToast("「" + name + "」を削除しました");
 });
 
-// ページを開いたときに保存した一覧を表示する
-renderSaved();
+// ===== ⑰ マイ本棚：ステータスで絞り込む =====
+
+// 絞り込みの部分を表示する（⑳ 本棚でステータスを変えたときも、冊数を新しくするために呼ぶ）
+function renderFilters(){
+    const list = statusList();
+
+    // 入手（すべて・カウ・カッタ）のボタン。それぞれ何冊あるかも出す
+    const chips = [
+        { value: "all",   label: "すべて" },
+        { value: "kau",   label: "カウ" },
+        { value: "katta", label: "カッタ" }
+    ];
+    let chipHtml = "";
+    for (let i = 0; i < chips.length; i++){
+        const v = chips[i].value;
+        const count = list.filter(function(s){ return v === "all" || ownOf(s) === v; }).length;
+        const on = filter.own === v;
+        chipHtml += '<button class="chip chip_' + v + (on ? ' on' : '') + '" data-own="' + v + '" aria-pressed="' + on + '">'
+                  + chips[i].label + ' <span>' + count + '</span></button>';
+    }
+    $("#filter_own").html(chipHtml);
+
+    // ヨム・ヨンダは、評価と同じアイコンで「この数以上」を選ぶ
+    $("#filter_yomu").html(ratingButtons("yomu", filter.yomu));
+    $("#filter_yonda").html(ratingButtons("yonda", filter.yonda));
+    $("#filter_yomu_text").text(filter.yomu ? filter.yomu + " 以上" : "指定なし");
+    $("#filter_yonda_text").text(filter.yonda ? filter.yonda + " 以上" : "指定なし");
+}
+
+// マイ本棚を表示する（絞り込みと本の一覧）
+function renderShelf(){
+    renderFilters();
+    const list = statusList();
+
+    // 条件に合う本を集める（条件はすべて満たすもの）
+    const books = list.filter(function(s){
+        return (filter.own === "all" || ownOf(s) === filter.own)
+            && s.yomu >= filter.yomu
+            && s.yonda >= filter.yonda;
+    });
+
+    // 条件を文字にする
+    const conditions = [];
+    if (filter.own === "kau") conditions.push("カウ");
+    if (filter.own === "katta") conditions.push("カッタ");
+    if (filter.yomu) conditions.push("ヨム" + filter.yomu + "以上");
+    if (filter.yonda) conditions.push("ヨンダ" + filter.yonda + "以上");
+    $("#shelf_count").text(books.length + "冊");
+    $("#filter_summary").text("・ " + (conditions.length ? conditions.join("・") : "ステータスを付けた本すべて"));
+
+    // 本の一覧
+    shelfBooks = books.map(function(s){ return s.book; });
+    if (books.length === 0) {
+        const msg = list.length === 0
+            ? "まだステータスを付けた本がありません。「さがす」で本を探して、カウ・ヨムなどを付けてみましょう。"
+            : "この条件に当てはまる本はありません。条件をゆるめてみてください。";
+        $("#shelf_list").html('<p class="message">' + msg + '</p>');
+        return;
+    }
+    // ⑳ さがすと同じステータス欄を付けて、本棚でもステータスを変えられるようにする
+    // （変えても本はすぐには消えない。絞り込みを選び直すと、条件に合わない本が外れる）
+    let view = "";
+    for (let i = 0; i < shelfBooks.length; i++){
+        const book = shelfBooks[i];
+        view += '<article class="book_card shelf_card">';
+        view += '<div class="book_info">' + coverHtml(book, "small");
+        view += '<div class="book_text"><h3 class="book_title">' + titleHtml(book) + '</h3>';
+        view += '<p class="book_publisher">' + escapeHtml(book.authors) + ' ・ ' + escapeHtml(book.publisher) + '</p></div></div>';
+        view += statusHtml(book, i, "shelf");
+        view += '</article>';
+    }
+    $("#shelf_list").html(view);
+}
+
+// 入手の条件を選ぶ
+$("#filter_own").on("click", ".chip", function(){
+    filter.own = $(this).attr("data-own");
+    renderShelf();
+    $('#filter_own .chip[data-own="' + filter.own + '"]').focus();
+});
+
+// ヨム・ヨンダの条件を選ぶ（同じ数をもう一度押すと「指定なし」に戻す）
+$(".filter_box").on("click", ".rate_btn", function(){
+    const type = $(this).attr("data-type");
+    const value = Number($(this).attr("data-value"));
+    filter[type] = (filter[type] === value) ? 0 : value;
+    renderShelf();
+    $('.filter_box .rate_btn[data-type="' + type + '"][data-value="' + value + '"]').focus();
+});
+
+// 条件をクリア
+$("#btn_filter_clear").on("click", function(){
+    filter = { own: "all", yomu: 0, yonda: 0 };
+    renderShelf();
+});
+
+// ===== ページを開いたとき =====
+renderRecent();
+updateShelfTotal();
+// ⑥⑲ 前回の検索結果があれば、そのまま表示する
+const books_before = JSON.parse(localStorage.getItem("books"));
+if (books_before) {
+    currentKeyword = localStorage.getItem("keyword") || "";
+    $("#keyword").val(currentKeyword);
+    // ㉑ 全件数を覚えていれば、前回の続きも API から取れるようにする
+    const total = Number(localStorage.getItem("total")) || 0;
+    const more = (currentKeyword && total > 0)
+        ? { keyword: currentKeyword, nextIndex: Math.ceil(books_before.length / FETCH_SIZE) * FETCH_SIZE, total: total }
+        : null;
+    render(books_before, "「" + currentKeyword + "」の検索結果", "前回の検索結果", more);
+}

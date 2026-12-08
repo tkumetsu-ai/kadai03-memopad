@@ -1,14 +1,21 @@
 /* ===== 色と文字の設定（ここを変えると全体の雰囲気が変わる） ===== */
 :root {
     --paper: #f6f3ee;      /* 背景：紙のような生成り色 */
-    --card: #ffffff;       /* 表の背景 */
+    --card: #ffffff;       /* カードの背景 */
     --ink: #2b2a28;        /* 文字色 */
-    --muted: #8a857c;      /* 薄い文字色 */
-    --line: #e6e1d8;       /* 区切り線 */
-    --accent: #2f5d50;     /* アクセント：深い緑 */
+    --ink-soft: #4a463f;   /* 少し薄い文字色 */
+    --muted: #6f6a61;      /* 薄い文字色（白背景で読める濃さにしている） */
+    --line: #ece7de;       /* 区切り線 */
+    --line-strong: #d6d0c5;/* 入力欄などの枠線 */
+    --soft: #f2eee7;       /* 切り替えボタンの下地 */
+    --accent: #2f5d50;     /* アクセント：深い緑（カッタ・ヨム） */
     --accent-dark: #24433a;
-    --gold: #d9b36c;       /* 小見出しの色 */
-    --kau: #c0784f;        /* ステータス「カウ」の色 */
+    --accent-hover: #3b7564;
+    --gold: #d9b36c;       /* 飾りの金色 */
+    --star: #a87a1f;       /* ヨンダの星（白背景で見える濃さの金色） */
+    --kau: #a35a33;        /* カウ：れんが色 */
+    --icon-off: #b3ab9e;   /* オフのアイコン */
+    --shadow: 0 6px 24px rgba(60, 50, 30, 0.08);
 }
 
 body {
@@ -23,47 +30,132 @@ body {
 
 main {
     flex: 1;
+    width: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 28px 24px 96px;
+    box-sizing: border-box;
 }
 
-/* ===== 検索エリア ===== */
-.search_box {
+button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+/* キーボードで操作しているときに、どこにいるかわかるようにする */
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 2px;
+}
+
+/* hidden を付けたものは必ず隠す */
+[hidden] {
+    display: none !important;
+}
+
+/* 画面には出さず、読み上げソフトにだけ伝える */
+.visually_hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+
+.muted {
+    color: var(--muted);
+}
+
+/* ===== ⑲ ヘッダー ===== */
+.site_header {
     background: var(--accent-dark);
-    background-image: radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.08), transparent 60%);
     color: #fff;
-    text-align: center;
-    padding: 72px 20px 64px;
 }
 
-.search_label {
-    color: var(--gold);
-    font-size: 12px;
-    letter-spacing: 0.3em;
-    text-transform: uppercase;
-    margin-bottom: 8px;
+.header_inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 24px;
+    min-height: 64px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
 }
 
-.search_box h1 {
+.brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.brand_name {
     font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
-    font-size: 40px;
+    font-size: 22px;
     font-weight: 600;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
 }
 
-.search_lead {
-    color: rgba(255, 255, 255, 0.7);
+.brand_sub {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+/* さがす／マイ本棚のタブ */
+.tabs {
+    display: flex;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    padding: 4px;
+}
+
+.tab {
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.9);
     font-size: 14px;
-    margin: 8px 0 32px;
+    font-weight: bold;
+    padding: 0 20px;
+    min-height: 40px;
+    transition: background 0.2s, color 0.2s;
 }
 
-/* 入力欄とボタンを1本の丸いバーにする */
+.tab:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.tab.on {
+    background: #fff;
+    color: var(--accent-dark);
+}
+
+.tab_count {
+    font-size: 12px;
+    font-weight: normal;
+    opacity: 0.85;
+}
+
+/* 検索バー */
+.search_area {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 8px 24px 28px;
+    box-sizing: border-box;
+}
+
 .search_keyword {
     display: flex;
-    max-width: 560px;
-    margin: 0 auto;
+    gap: 6px;
+    max-width: 640px;
     background: #fff;
     border-radius: 999px;
     padding: 6px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
 }
 
 #keyword {
@@ -78,7 +170,7 @@ main {
 }
 
 #keyword::placeholder {
-    color: #b5afa5;
+    color: var(--muted);
 }
 
 #btn_search {
@@ -88,257 +180,472 @@ main {
     color: #fff;
     font-size: 15px;
     font-weight: bold;
-    padding: 10px 28px;
-    cursor: pointer;
+    padding: 0 28px;
+    min-height: 44px;
     transition: background 0.2s;
 }
 
 #btn_search:hover {
-    background: #3b7564;
+    background: var(--accent-hover);
 }
 
-#btn_search_before {
-    margin-top: 18px;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 999px;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.85);
+/* 最近の検索 */
+.recent {
+    margin: 10px 0 0 18px;
     font-size: 13px;
-    padding: 6px 18px;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
+    color: rgba(255, 255, 255, 0.8);
 }
 
-#btn_search_before:hover {
-    background: #fff;
-    color: var(--accent-dark);
-}
-
-/* ===== 検索結果の表 ===== */
-.result_box {
-    max-width: 960px;
-    margin: -28px auto 48px;   /* 検索エリアに少し重ねて立体感を出す */
-    padding: 0 20px;
-    overflow-x: auto;          /* 画面が狭いときは横にスクロール */
-}
-
-/* ===== ⑱ 開け閉めできるボックス（検索結果の保存・ステータスで探す） ===== */
-.panel {
-    background: var(--card);
-    border-radius: 14px;
-    box-shadow: 0 6px 24px rgba(60, 50, 30, 0.08);
-    margin-bottom: 12px;
-}
-
-/* 見出し（押すと開け閉めできる） */
-.panel summary {
-    list-style: none;             /* もとの三角マークを消す */
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 18px;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: bold;
-    letter-spacing: 0.1em;
-    cursor: pointer;
-    user-select: none;
-    transition: color 0.2s;
-}
-
-.panel summary::-webkit-details-marker {
-    display: none;                /* Safari の三角マークを消す */
-}
-
-/* 右向きの矢印。開いているときは下向きにする */
-.panel summary::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(-45deg);
-    transition: transform 0.2s;
-}
-
-.panel[open] summary::before {
-    transform: rotate(45deg);
-}
-
-.panel summary:hover {
-    color: var(--accent);
-}
-
-.panel[open] summary {
-    border-bottom: 1px solid var(--line);
-}
-
-.panel_body {
-    padding: 14px 18px 16px;
-}
-
-/* ===== ⑰ ステータスで探す ===== */
-
-.status_search_form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
-/* チェックボックスを丸いマークの見た目にする */
-.filter_check input {
-    display: none;
-}
-
-.filter_check span {
-    display: inline-block;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    color: #b5afa5;
-    font-size: 13px;
-    font-weight: bold;
-    padding: 5px 14px;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s, border-color 0.2s;
-}
-
-.filter_check span:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
-.filter_check input:checked + span {
-    background: var(--accent);
-    border-color: var(--accent);
+.recent_link {
+    border: none;
+    background: none;
     color: #fff;
-}
-
-#filter_kau:checked + span {
-    background: var(--kau);
-    border-color: var(--kau);
-}
-
-.filter_rating {
-    color: var(--muted);
     font-size: 13px;
-    font-weight: bold;
+    text-decoration: underline;
+    padding: 4px 6px;
 }
 
-.filter_rating select {
-    margin-left: 4px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: #fff;
-    color: var(--ink);
-    font-size: 13px;
-    padding: 5px 10px;
-    outline: none;
+.recent_link:hover {
+    color: var(--gold);
 }
 
-#btn_status_search {
-    margin-left: auto;
+/* ===== 共通のボタン ===== */
+.btn_primary {
     border: none;
     border-radius: 999px;
     background: var(--accent);
     color: #fff;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: bold;
-    padding: 8px 20px;
-    cursor: pointer;
+    padding: 0 20px;
+    min-height: 44px;
+    white-space: nowrap;
     transition: background 0.2s;
 }
 
-#btn_status_search:hover {
-    background: #3b7564;
+.btn_primary:hover {
+    background: var(--accent-hover);
 }
 
-/* ===== ⑮ 名前をつけて保存 ===== */
+.btn_outline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: bold;
+    padding: 0 18px;
+    min-height: 44px;
+    white-space: nowrap;
+    transition: background 0.2s, color 0.2s;
+}
+
+.btn_outline:hover {
+    background: var(--accent);
+    color: #fff;
+}
+
+.btn_text {
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: bold;
+    text-decoration: underline;
+    padding: 0 10px;
+    min-height: 44px;
+}
+
+/* 白いカード型の箱 */
+.panel {
+    background: var(--card);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+}
+
+.panel_title {
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--ink-soft);
+    margin-bottom: 10px;
+}
+
+/* ===== さがす：結果の見出しと保存 ===== */
+.result_head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.result_title {
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.result_meta {
+    font-size: 13px;
+    color: var(--muted);
+}
+
 .save_form {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
+    background: var(--card);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+}
+
+.save_form label {
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--ink-soft);
 }
 
 #save_name {
-    flex: 1;
+    flex: 1 1 240px;
     min-width: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-strong);
     border-radius: 999px;
     font-size: 14px;
-    padding: 8px 16px;
+    padding: 10px 16px;
     color: var(--ink);
-    outline: none;
 }
 
 #save_name:focus {
     border-color: var(--accent);
 }
 
-#btn_save {
+/* ===== ⑲ 本のカード ===== */
+.book_list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.book_list .message {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.book_card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px 28px;
+    background: var(--card);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 18px 20px;
+}
+
+.book_info {
+    flex: 1 1 380px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.book_text {
+    min-width: 0;
+}
+
+.book_title {
+    font-size: 17px;
+    font-weight: bold;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.book_title a {
+    color: var(--ink);
+    text-decoration: none;
+    transition: color 0.2s;
+}
+
+.book_title a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.book_author {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--ink-soft);
+}
+
+.book_publisher {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* ㉑ もっと見る */
+.more_box {
+    text-align: center;
+    margin-top: 20px;
+}
+
+#btn_more {
+    min-width: 200px;
+    justify-content: center;
+}
+
+#btn_more:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+#btn_more:disabled:hover {
+    background: #fff;
+    color: var(--accent);
+}
+
+/* ⑭ 表紙 */
+.cover {
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: 3px 6px 6px 3px;
+    box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+.cover_large {
+    width: 72px;
+    height: 104px;
+}
+
+.cover_small {
+    width: 40px;
+    height: 58px;
+    border-radius: 2px 4px 4px 2px;
+}
+
+.no_image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: 11px;
+    box-shadow: none;
+}
+
+.cover_small.no_image {
+    font-size: 9px;
+    text-align: center;
+}
+
+/* ===== ⑯ ステータス欄 ===== */
+.status {
+    flex: 0 1 400px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-left: 1px solid var(--line);
+    padding-left: 24px;
+}
+
+/* カウ・カッタ：3つから1つを選ぶ切り替えボタン */
+.segs {
+    display: flex;
+    background: var(--soft);
+    border-radius: 999px;
+    padding: 3px;
+}
+
+.seg {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: #fff;
+    background: transparent;
+    color: var(--ink-soft);
     font-size: 13px;
     font-weight: bold;
-    padding: 8px 20px;
-    cursor: pointer;
-    transition: background 0.2s;
+    line-height: 1.25;
+    min-height: 44px;
+    transition: background 0.2s, color 0.2s;
+}
+
+.seg small {
+    font-size: 11px;
+    font-weight: normal;
+    opacity: 0.85;
+}
+
+.seg:hover {
+    background: rgba(255, 255, 255, 0.6);
+}
+
+.seg.on {
+    color: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+.seg_none.on {
+    background: #fff;
+    color: var(--ink);
+}
+
+.seg_kau.on {
+    background: var(--kau);
+}
+
+.seg_katta.on {
+    background: var(--accent);
+}
+
+/* ヨム（本）・ヨンダ（星）：アイコンの数で5段階 */
+.rating_row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* ヨム・ヨンダは大きな太字にして、その下の行に「読みたい度」「読んだ評価」を出す */
+.rating_label {
+    width: 76px;
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--muted);
+}
+
+.rating_label b {
+    display: block;
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--ink);
+}
+
+.rating {
+    display: flex;
+}
+
+.rating_text {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--muted);
     white-space: nowrap;
 }
 
-#btn_save:hover {
-    background: #3b7564;
+.rate_btn {
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: none;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    color: var(--icon-off);
+    transition: transform 0.1s;
 }
 
-.saved_area {
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
+.rate_btn:hover {
+    transform: scale(1.15);
 }
 
-.saved_title {
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: bold;
-    letter-spacing: 0.1em;
-    margin-bottom: 8px;
+/* オフは線だけ、オンは塗りつぶし（色が見分けにくくても形でわかる） */
+.rate_btn svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
 }
 
-/* 保存した結果をタグのように並べる */
-#saved_list {
+.rate_btn.on svg {
+    fill: currentColor;
+}
+
+.rate_btn.on .spine {
+    stroke: #fff;
+}
+
+.rate_yomu.on {
+    color: var(--accent);
+}
+
+.rate_yonda.on {
+    color: var(--star);
+}
+
+/* ===== ⑰ マイ本棚 ===== */
+.shelf {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    align-items: flex-start;
+    gap: 24px;
+}
+
+.saved_box {
+    flex: 1 1 240px;
+    max-width: 100%;
+    padding: 18px;
+    box-sizing: border-box;
+}
+
+.shelf_main {
+    flex: 999 1 560px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* 保存した検索結果 */
+#saved_list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 #saved_list li {
     display: flex;
     align-items: center;
+    gap: 4px;
     background: #faf8f4;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    overflow: hidden;
+    border-radius: 10px;
+    padding-left: 4px;
 }
 
 #saved_list .saved_empty {
-    border: none;
     background: none;
-    color: #b5afa5;
+    color: var(--muted);
     font-size: 13px;
-}
-
-#saved_list button {
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 13px;
-    color: var(--ink);
-    transition: background 0.2s, color 0.2s;
+    padding: 0;
 }
 
 #saved_list .btn_open {
-    padding: 6px 6px 6px 14px;
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 14px;
+    color: var(--ink);
+    padding: 0 8px;
+    min-height: 44px;
+    word-break: break-word;
 }
 
 #saved_list .btn_open:hover {
@@ -346,193 +653,145 @@ main {
     text-decoration: underline;
 }
 
-#saved_list .btn_delete {
-    padding: 6px 12px 6px 6px;
+.saved_count {
+    font-size: 12px;
     color: var(--muted);
+    white-space: nowrap;
+}
+
+#saved_list .btn_delete {
+    width: 40px;
+    height: 40px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-size: 18px;
 }
 
 #saved_list .btn_delete:hover {
     color: #b0413e;
 }
 
-.list_box {
-    width: 100%;
-    background: var(--card);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 6px 24px rgba(60, 50, 30, 0.08);
-    table-layout: fixed;
-}
-
-.list_box th {
-    background: #faf8f4;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: bold;
-    letter-spacing: 0.1em;
-    text-align: left;
-    padding: 14px 18px;
-    border-bottom: 1px solid var(--line);
-}
-
-.list_box td {
-    padding: 16px 18px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-    font-size: 14px;
-    word-break: break-word;
-}
-
-.list_box tbody tr:last-child td {
-    border-bottom: none;
-}
-
-.list_box tbody tr {
-    transition: background 0.2s;
-}
-
-.list_box tbody tr:hover {
-    background: #fbf9f5;
-}
-
-/* 著者・出版社は少し薄く */
-.list_box td:nth-child(3),
-.list_box td:nth-child(4) {
-    color: #5c5850;
-}
-
-.list_box .message {
-    text-align: center;
-    color: var(--muted);
-    padding: 48px 18px;
-}
-
-/* ⑭ 表紙の列 */
-.list_box .col_cover {
-    width: 96px;
-}
-
-/* 題名の列を広めにとる */
-.list_box th:nth-child(2) {
-    width: 32%;
-}
-
-.list_box .cover {
-    width: 60px;
-    display: block;
-    border-radius: 3px;
-    box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.2);
-}
-
-.list_box .no_image {
-    color: #b5afa5;
-    font-size: 11px;
-}
-
-/* 題名のリンク */
-.list_box a {
-    color: var(--ink);
-    font-weight: bold;
-    text-decoration: none;
-    transition: color 0.2s;
-}
-
-.list_box a:hover {
-    color: var(--accent);
-    text-decoration: underline;
-}
-
-/* ===== ⑯ ステータス（カッタ・ヨンダ・ヨム） ===== */
-.list_box .col_status {
-    width: 170px;
-}
-
-.status .marks {
+/* 絞り込み */
+.filter_box {
+    padding: 18px 20px;
     display: flex;
-    gap: 6px;
-    margin-bottom: 8px;
+    flex-direction: column;
+    gap: 12px;
 }
 
-/* カッタ・ヨンダ：オフは枠だけ、オンは塗りつぶし */
-.status .mark {
-    border: 1px solid var(--line);
+.filter_row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.filter_label {
+    width: 72px;
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--ink-soft);
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.chip {
+    border: 1px solid var(--line-strong);
     border-radius: 999px;
     background: #fff;
-    color: #b5afa5;
-    font-size: 12px;
+    color: var(--ink-soft);
+    font-size: 14px;
     font-weight: bold;
-    padding: 3px 10px;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s, border-color 0.2s;
+    padding: 0 16px;
+    min-height: 40px;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
 }
 
-.status .mark:hover {
+.chip span {
+    font-weight: normal;
+}
+
+.chip:hover {
     border-color: var(--accent);
     color: var(--accent);
 }
 
-.status .mark.on {
-    background: var(--accent);
-    border-color: var(--accent);
+.chip.on {
     color: #fff;
 }
 
-/* カウ：オンはれんが色（カッタの緑と見分けやすく） */
-.status .btn_kau.on {
+.chip_all.on {
+    background: var(--ink);
+    border-color: var(--ink);
+}
+
+.chip_kau.on {
     background: var(--kau);
     border-color: var(--kau);
 }
 
-/* ヨンダ（★）・ヨム（📖）：アイコンの数で5段階 */
-.status .rating {
+.chip_katta.on {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.filter_box .rate_btn svg {
+    width: 22px;
+    height: 22px;
+}
+
+.filter_foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1px;
+    justify-content: space-between;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    font-size: 14px;
 }
 
-.status .rating + .rating {
-    margin-top: 2px;
+/* マイ本棚の本（表紙を小さめにして、ステータス欄はさがすと同じ） */
+.shelf_card {
+    padding: 14px 18px;
 }
 
-.status .rating_label {
-    width: 3.6em;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: bold;
+.shelf_card .book_info {
+    flex-basis: 260px;
+    gap: 14px;
 }
 
-.status .rating_icon {
-    border: none;
-    background: none;
-    font-size: 16px;
-    line-height: 1.4;
-    padding: 0 1px;
-    cursor: pointer;
-    transition: opacity 0.2s, color 0.2s, transform 0.1s;
+.shelf_card .book_title {
+    font-size: 15px;
 }
 
-.status .rating_icon:hover {
-    transform: scale(1.2);
+/* ===== ⑲ お知らせ（トースト） ===== */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translate(-50%, 16px);
+    background: var(--ink);
+    color: #fff;
+    border-radius: 999px;
+    padding: 12px 22px;
+    font-size: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    max-width: calc(100% - 32px);
+    box-sizing: border-box;
 }
 
-/* ヨム：オフは灰色で薄く */
-.status .rating_yomu .rating_icon {
-    filter: grayscale(1);
-    opacity: 0.25;
-}
-
-.status .rating_yomu .rating_icon.on {
-    filter: none;
+.toast.show {
     opacity: 1;
-}
-
-/* ヨンダ：オフは線の色、オンは金色の星 */
-.status .rating_yonda .rating_icon {
-    color: var(--line);
-}
-
-.status .rating_yonda .rating_icon.on {
-    color: var(--gold);
+    transform: translate(-50%, 0);
 }
 
 /* ===== フッター ===== */
@@ -545,15 +804,40 @@ footer {
 
 /* ===== スマホなど画面が狭いとき ===== */
 @media (max-width: 640px) {
-    .search_box {
-        padding: 48px 16px 56px;
+    main {
+        padding: 20px 12px 80px;
     }
 
-    .search_box h1 {
-        font-size: 28px;
+    .header_inner,
+    .search_area {
+        padding-left: 16px;
+        padding-right: 16px;
     }
 
-    .list_box {
-        min-width: 720px;
+    .brand_sub {
+        display: none;
+    }
+
+    /* ステータス欄は本の情報の下に並べる */
+    .status {
+        flex-basis: 100%;
+        border-left: none;
+        border-top: 1px solid var(--line);
+        padding-left: 0;
+        padding-top: 14px;
+    }
+
+    /* 指で押しやすい大きさにする */
+    .rate_btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .rating_label {
+        width: 64px;
+    }
+
+    .rating_text {
+        display: none;
     }
 }

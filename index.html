@@ -9,73 +9,101 @@
     <title>GoogleBooks検索</title>
 </head>
 <body>
-    <header></header>
-    <main>
-        <section>
-            <div class="search_box">
-                <p class="search_label">Book Finder</p>
-                <h1>GoogleBooks検索</h1>
-                <p class="search_lead">読みたい本を、キーワードで探そう。</p>
-                <div class="search_keyword">
-                    <input type="text" id="keyword" placeholder="書名・著者名・キーワード"><button id="btn_search">検索</button>
-                </div>
-                <button id="btn_search_before">前回の検索結果を見る</button>
+    <!-- ⑲ ヘッダー：ロゴと「さがす／マイ本棚」のタブ -->
+    <header class="site_header">
+        <div class="header_inner">
+            <div class="brand">
+                <span class="brand_name">Book Finder</span>
+                <span class="brand_sub">GoogleBooks検索</span>
             </div>
-            <!-- ⑪ 一覧は表なので table で作る -->
-            <div class="result_box">
-                <!-- ⑮ 検索結果に名前をつけて保存する（⑱ 普段は閉じておき、見出しを押すと開く） -->
-                <details class="panel save_box">
-                    <summary>検索結果の保存</summary>
-                    <div class="panel_body">
-                        <div class="save_form">
-                            <input type="text" id="save_name" placeholder="保存する名前（例：週末に読む本）"><button id="btn_save">この結果を保存</button>
-                        </div>
-                        <div class="saved_area">
-                            <p class="saved_title">保存した検索結果</p>
-                            <ul id="saved_list"></ul>
-                        </div>
+            <nav class="tabs" aria-label="メイン">
+                <button class="tab on" data-view="search" aria-pressed="true">さがす</button>
+                <button class="tab" data-view="shelf" aria-pressed="false">マイ本棚 <span class="tab_count" id="shelf_total">0冊</span></button>
+            </nav>
+        </div>
+
+        <!-- 検索バー（「さがす」のときだけ表示） -->
+        <div class="search_area view_search">
+            <div class="search_keyword" role="search">
+                <label for="keyword" class="visually_hidden">キーワード</label>
+                <input type="search" id="keyword" placeholder="書名・著者名・キーワード"><button id="btn_search">検索</button>
+            </div>
+            <!-- ⑲ 「前回の検索結果を見る」のかわりに、最近の検索キーワードを並べる -->
+            <p class="recent" id="recent"></p>
+        </div>
+    </header>
+
+    <main>
+        <!-- ===== さがす ===== -->
+        <section class="view_search">
+            <div class="result_head">
+                <div>
+                    <h1 class="result_title" id="result_title">キーワードで本をさがそう</h1>
+                    <p class="result_meta" id="result_meta">ステータスは自動で保存されます</p>
+                </div>
+                <!-- ⑮ 検索結果に名前をつけて保存する -->
+                <button class="btn_outline" id="btn_save_open" aria-expanded="false">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+                    この結果を保存
+                </button>
+            </div>
+
+            <div class="save_form" id="save_form" hidden>
+                <label for="save_name">保存する名前</label>
+                <input type="text" id="save_name" placeholder="例：週末に読む本">
+                <button class="btn_primary" id="btn_save">保存する</button>
+                <button class="btn_text" id="btn_save_cancel">やめる</button>
+            </div>
+
+            <!-- ⑲ 表をやめて、本をカードで並べる -->
+            <div class="book_list" id="list">
+                <p class="message">キーワードを入力して検索してください</p>
+            </div>
+
+            <!-- ㉑ 11件目からは「もっと見る」で表示する -->
+            <div class="more_box" id="more_box" hidden>
+                <button class="btn_outline" id="btn_more">もっと見る</button>
+            </div>
+        </section>
+
+        <!-- ===== マイ本棚 ===== -->
+        <section class="view_shelf shelf" hidden>
+            <aside class="panel saved_box">
+                <h2 class="panel_title">保存した検索結果</h2>
+                <ul id="saved_list"></ul>
+            </aside>
+
+            <div class="shelf_main">
+                <!-- ⑰ ステータスで絞り込む（押すとすぐに結果が変わる） -->
+                <section class="panel filter_box" aria-label="絞り込み">
+                    <div class="filter_row">
+                        <span class="filter_label">入手</span>
+                        <div class="chips" id="filter_own"></div>
                     </div>
-                </details>
-                <!-- ⑰ ステータスで本を検索する（⑱ 普段は閉じておき、見出しを押すと開く） -->
-                <details class="panel status_search_box">
-                    <summary>ステータスで探す</summary>
-                    <div class="panel_body status_search_form">
-                        <label class="filter_check"><input type="checkbox" id="filter_kau"><span>カウ</span></label>
-                        <label class="filter_check"><input type="checkbox" id="filter_katta"><span>カッタ</span></label>
-                        <label class="filter_rating">ヨンダ
-                            <select id="filter_yonda">
-                                <option value="0">指定なし</option>
-                                <option value="1">★ 1つ以上</option>
-                                <option value="2">★ 2つ以上</option>
-                                <option value="3">★ 3つ以上</option>
-                                <option value="4">★ 4つ以上</option>
-                                <option value="5">★ 5つ</option>
-                            </select>
-                        </label>
-                        <label class="filter_rating">ヨム
-                            <select id="filter_yomu">
-                                <option value="0">指定なし</option>
-                                <option value="1">📖 1つ以上</option>
-                                <option value="2">📖 2つ以上</option>
-                                <option value="3">📖 3つ以上</option>
-                                <option value="4">📖 4つ以上</option>
-                                <option value="5">📖 5つ</option>
-                            </select>
-                        </label>
-                        <button id="btn_status_search">この条件で探す</button>
+                    <div class="filter_row">
+                        <span class="filter_label">ヨム</span>
+                        <div class="rating" id="filter_yomu"></div>
+                        <span class="rating_text" id="filter_yomu_text"></span>
                     </div>
-                </details>
-                <table class="list_box">
-                    <thead>
-                        <tr><th class="col_cover">表紙</th><th>題名</th><th>著者</th><th>出版社</th><th class="col_status">ステータス</th></tr>
-                    </thead>
-                    <tbody id="list">
-                        <tr><td colspan="5" class="message">キーワードを入力して検索してください</td></tr>
-                    </tbody>
-                </table>
+                    <div class="filter_row">
+                        <span class="filter_label">ヨンダ</span>
+                        <div class="rating" id="filter_yonda"></div>
+                        <span class="rating_text" id="filter_yonda_text"></span>
+                    </div>
+                    <div class="filter_foot">
+                        <p><b id="shelf_count">0冊</b> <span class="muted" id="filter_summary"></span></p>
+                        <button class="btn_text" id="btn_filter_clear">条件をクリア</button>
+                    </div>
+                </section>
+
+                <div class="book_list" id="shelf_list"></div>
             </div>
         </section>
     </main>
+
+    <!-- ⑲ alert のかわりに、画面の下に少しだけ出るお知らせ -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
     <footer><small>Powered by Google Books API</small></footer>
     <script src="js/script.js"></script>
 </body>
