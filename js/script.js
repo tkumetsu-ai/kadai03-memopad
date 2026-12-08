@@ -22,16 +22,182 @@ function render(books){
         }
         view += '<td>' + books[i].authors + '</td>';
         view += '<td>' + books[i].publisher + '</td>';
+        // ⑯ ステータス（カッタ・ヨンダ・ヨム）
+        view += '<td>' + statusHtml(books[i], i) + '</td>';
         view += '</tr>';
     }
     $("#list").html(view);
+    fillStatusBooks(books);
+}
+
+// ⑰ 本の情報がない古いステータスに、表示した本の情報を補う
+function fillStatusBooks(books){
+    const all = loadStatus();
+    let changed = false;
+    for (let i = 0; i < books.length; i++){
+        const s = all[bookKey(books[i])];
+        if (s && !s.book) {
+            s.book = books[i];
+            changed = true;
+        }
+    }
+    if (changed) {
+        localStorage.setItem("status", JSON.stringify(all));
+    }
 }
 
 // ⑪ メッセージを表の中に1行で表示する関数
 function showMessage(msg){
     currentBooks = [];
-    $("#list").html('<tr><td colspan="4" class="message">' + msg + '</td></tr>');
+    $("#list").html('<tr><td colspan="5" class="message">' + msg + '</td></tr>');
 }
+
+// ===== ⑯ 本ごとのステータス（カウ・カッタ・ヨンダ・ヨム）を保存する =====
+// localStorage の "status" に { 本のキー: { kau: true/false, katta: true/false, yonda: 0〜5, yomu: 0〜5, book: 本の情報 } } の形で保存する
+// ヨンダは星（★）、ヨムは本のアイコン（📖）の数で5段階評価する
+// （⑰ ステータスで検索したときに表に出せるよう、本の情報も一緒に保存する）
+
+// 本を見分けるキー（GoogleBooks の ID。古い保存データで ID がない本はリンクや題名で代用）
+function bookKey(book){
+    return book.id || book.link || book.title;
+}
+
+// ステータス全体を読み込む（ないときは空のオブジェクト）
+function loadStatus(){
+    return JSON.parse(localStorage.getItem("status")) || {};
+}
+
+// 古い形のデータをいまの形にそろえる（ヨンダがオンオフだったころのデータは、オンを星1つにする）
+function normalizeStatus(status){
+    if (typeof status.yonda === "boolean") {
+        status.yonda = status.yonda ? 1 : 0;
+    }
+    // カウとカッタが両方オンの古いデータは、カッタ（もう買った）を残す
+    if (status.kau && status.katta) {
+        status.kau = false;
+    }
+    return status;
+}
+
+// 1冊分のステータスを読み込む（まだないときは初期値）
+function getStatus(book){
+    const status = loadStatus()[bookKey(book)];
+    return status ? normalizeStatus(status) : { kau: false, katta: false, yonda: 0, yomu: 0 };
+}
+
+// 1冊分のステータスを保存する（すべてオフ・評価0なら削除する）
+function setStatus(book, status){
+    const all = loadStatus();
+    if (!status.kau && !status.katta && status.yonda === 0 && status.yomu === 0) {
+        delete all[bookKey(book)];
+    } else {
+        status.book = book;
+        all[bookKey(book)] = status;
+    }
+    localStorage.setItem("status", JSON.stringify(all));
+}
+
+// 5段階評価の1行分の HTML を作る（type は "yonda" か "yomu"）
+function ratingHtml(type, label, icon, value){
+    let html = '<div class="rating rating_' + type + '" data-type="' + type + '">';
+    html += '<span class="rating_label">' + label + '</span>';
+    for (let n = 1; n <= 5; n++){
+        html += '<button class="rating_icon' + (n <= value ? ' on' : '') + '" data-value="' + n + '" title="' + n + '">' + icon + '</button>';
+    }
+    html += '</div>';
+    return html;
+}
+
+// ステータス欄の HTML を作る
+function statusHtml(book, index){
+    const s = getStatus(book);
+    let html = '<div class="status" data-index="' + index + '">';
+    html += '<div class="marks">';
+    html += '<button class="mark btn_kau' + (s.kau ? ' on' : '') + '" data-type="kau">カウ</button>';
+    html += '<button class="mark btn_katta' + (s.katta ? ' on' : '') + '" data-type="katta">カッタ</button>';
+    html += '</div>';
+    html += ratingHtml("yonda", "ヨンダ", "★", s.yonda);
+    html += ratingHtml("yomu", "ヨム", "📖", s.yomu);
+    html += '</div>';
+    return html;
+}
+
+// カウ・カッタのマークをクリックしたらオンオフを切り替える
+// （カウとカッタは同時にオンにしない。片方をオンにしたら、もう片方はオフにする）
+$("#list").on("click", ".mark", function(){
+    const $status = $(this).closest(".status");
+    const book = currentBooks[$status.attr("data-index")];
+    const type = $(this).attr("data-type");
+    const other = (type === "kau") ? "katta" : "kau";
+    const s = getStatus(book);
+    s[type] = !s[type];
+    if (s[type]) {
+        s[other] = false;
+    }
+    setStatus(book, s);
+    $status.find(".btn_kau").toggleClass("on", s.kau);
+    $status.find(".btn_katta").toggleClass("on", s.katta);
+});
+
+// ヨンダの星・ヨムの本アイコンをクリックしたら、その数で評価する（同じ数をもう一度押すと 0 に戻す）
+$("#list").on("click", ".rating_icon", function(){
+    const $rating = $(this).closest(".rating");
+    const type = $rating.attr("data-type");
+    const book = currentBooks[$(this).closest(".status").attr("data-index")];
+    const s = getStatus(book);
+    const value = Number($(this).attr("data-value"));
+    s[type] = (s[type] === value) ? 0 : value;
+    setStatus(book, s);
+    $rating.find(".rating_icon").each(function(){
+        $(this).toggleClass("on", Number($(this).attr("data-value")) <= s[type]);
+    });
+});
+
+// ===== ⑰ ステータスで本を検索する =====
+
+// 検索条件でも、カウとカッタは片方だけ選べるようにする
+$("#filter_kau, #filter_katta").on("change", function(){
+    if ($(this).prop("checked")) {
+        const otherId = (this.id === "filter_kau") ? "#filter_katta" : "#filter_kau";
+        $(otherId).prop("checked", false);
+    }
+});
+
+$("#btn_status_search").on("click", function(){
+    const kau = $("#filter_kau").prop("checked");
+    const katta = $("#filter_katta").prop("checked");
+    const yonda = Number($("#filter_yonda").val());
+    const yomu = Number($("#filter_yomu").val());
+
+    // 条件に合う本を集める（条件はすべて満たすもの。何も選ばないときはステータスのある本すべて）
+    const all = loadStatus();
+    const books = [];
+    for (const key in all) {
+        const s = normalizeStatus(all[key]);
+        if (!s.book) continue;            // 本の情報がない古いデータは出せないので飛ばす
+        if (kau && !s.kau) continue;
+        if (katta && !s.katta) continue;
+        if (s.yonda < yonda) continue;
+        if (s.yomu < yomu) continue;
+        books.push(s.book);
+    }
+
+    // 検索条件を文字にする（保存名にも使う）
+    const conditions = [];
+    if (kau) conditions.push("カウ");
+    if (katta) conditions.push("カッタ");
+    if (yonda > 0) conditions.push("ヨンダ" + yonda + "以上");
+    if (yomu > 0) conditions.push("ヨム" + yomu + "以上");
+    const label = "ステータス：" + (conditions.length > 0 ? conditions.join("・") : "すべて");
+
+    if (books.length === 0) {
+        showMessage("「" + label + "」に当てはまる本はありません");
+        return;
+    }
+    render(books);
+    currentKeyword = "";
+    $("#save_name").val(label);
+});
 
 // データを読み込む
 $("#btn_search").on("click", function(){
@@ -62,6 +228,8 @@ $("#btn_search").on("click", function(){
                 const images = item.volumeInfo.imageLinks;
                 const thumbnail = images ? images.thumbnail.replace("http://", "https://") : "";
                 books.push({
+                    // ⑯ ステータスを本ごとに保存するための ID
+                    id: item.id,
                     title: item.volumeInfo.title,
                     // ② 情報がないときは「不明」と表示
                     authors: (item.volumeInfo.authors || ["不明"]).join(", "),

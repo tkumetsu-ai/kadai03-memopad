@@ -8,6 +8,7 @@
     --accent: #2f5d50;     /* アクセント：深い緑 */
     --accent-dark: #24433a;
     --gold: #d9b36c;       /* 小見出しの色 */
+    --kau: #c0784f;        /* ステータス「カウ」の色 */
 }
 
 body {
@@ -121,15 +122,138 @@ main {
     overflow-x: auto;          /* 画面が狭いときは横にスクロール */
 }
 
-/* ===== ⑮ 名前をつけて保存 ===== */
-.save_box {
+/* ===== ⑱ 開け閉めできるボックス（検索結果の保存・ステータスで探す） ===== */
+.panel {
     background: var(--card);
     border-radius: 14px;
     box-shadow: 0 6px 24px rgba(60, 50, 30, 0.08);
-    padding: 16px 18px;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
 }
 
+/* 見出し（押すと開け閉めできる） */
+.panel summary {
+    list-style: none;             /* もとの三角マークを消す */
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.2s;
+}
+
+.panel summary::-webkit-details-marker {
+    display: none;                /* Safari の三角マークを消す */
+}
+
+/* 右向きの矢印。開いているときは下向きにする */
+.panel summary::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.2s;
+}
+
+.panel[open] summary::before {
+    transform: rotate(45deg);
+}
+
+.panel summary:hover {
+    color: var(--accent);
+}
+
+.panel[open] summary {
+    border-bottom: 1px solid var(--line);
+}
+
+.panel_body {
+    padding: 14px 18px 16px;
+}
+
+/* ===== ⑰ ステータスで探す ===== */
+
+.status_search_form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+/* チェックボックスを丸いマークの見た目にする */
+.filter_check input {
+    display: none;
+}
+
+.filter_check span {
+    display: inline-block;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: #b5afa5;
+    font-size: 13px;
+    font-weight: bold;
+    padding: 5px 14px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.filter_check span:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filter_check input:checked + span {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+#filter_kau:checked + span {
+    background: var(--kau);
+    border-color: var(--kau);
+}
+
+.filter_rating {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.filter_rating select {
+    margin-left: 4px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 13px;
+    padding: 5px 10px;
+    outline: none;
+}
+
+#btn_status_search {
+    margin-left: auto;
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: bold;
+    padding: 8px 20px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+#btn_status_search:hover {
+    background: #3b7564;
+}
+
+/* ===== ⑮ 名前をつけて保存 ===== */
 .save_form {
     display: flex;
     gap: 8px;
@@ -290,7 +414,7 @@ main {
 
 /* 題名の列を広めにとる */
 .list_box th:nth-child(2) {
-    width: 40%;
+    width: 32%;
 }
 
 .list_box .cover {
@@ -318,6 +442,99 @@ main {
     text-decoration: underline;
 }
 
+/* ===== ⑯ ステータス（カッタ・ヨンダ・ヨム） ===== */
+.list_box .col_status {
+    width: 170px;
+}
+
+.status .marks {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+/* カッタ・ヨンダ：オフは枠だけ、オンは塗りつぶし */
+.status .mark {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    color: #b5afa5;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 3px 10px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.status .mark:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.status .mark.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+/* カウ：オンはれんが色（カッタの緑と見分けやすく） */
+.status .btn_kau.on {
+    background: var(--kau);
+    border-color: var(--kau);
+}
+
+/* ヨンダ（★）・ヨム（📖）：アイコンの数で5段階 */
+.status .rating {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.status .rating + .rating {
+    margin-top: 2px;
+}
+
+.status .rating_label {
+    width: 3.6em;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.status .rating_icon {
+    border: none;
+    background: none;
+    font-size: 16px;
+    line-height: 1.4;
+    padding: 0 1px;
+    cursor: pointer;
+    transition: opacity 0.2s, color 0.2s, transform 0.1s;
+}
+
+.status .rating_icon:hover {
+    transform: scale(1.2);
+}
+
+/* ヨム：オフは灰色で薄く */
+.status .rating_yomu .rating_icon {
+    filter: grayscale(1);
+    opacity: 0.25;
+}
+
+.status .rating_yomu .rating_icon.on {
+    filter: none;
+    opacity: 1;
+}
+
+/* ヨンダ：オフは線の色、オンは金色の星 */
+.status .rating_yonda .rating_icon {
+    color: var(--line);
+}
+
+.status .rating_yonda .rating_icon.on {
+    color: var(--gold);
+}
+
 /* ===== フッター ===== */
 footer {
     text-align: center;
@@ -337,6 +554,6 @@ footer {
     }
 
     .list_box {
-        min-width: 560px;
+        min-width: 720px;
     }
 }

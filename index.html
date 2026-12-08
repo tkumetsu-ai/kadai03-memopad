@@ -23,22 +23,54 @@
             </div>
             <!-- ⑪ 一覧は表なので table で作る -->
             <div class="result_box">
-                <!-- ⑮ 検索結果に名前をつけて保存する -->
-                <div class="save_box">
-                    <div class="save_form">
-                        <input type="text" id="save_name" placeholder="保存する名前（例：週末に読む本）"><button id="btn_save">この結果を保存</button>
+                <!-- ⑮ 検索結果に名前をつけて保存する（⑱ 普段は閉じておき、見出しを押すと開く） -->
+                <details class="panel save_box">
+                    <summary>検索結果の保存</summary>
+                    <div class="panel_body">
+                        <div class="save_form">
+                            <input type="text" id="save_name" placeholder="保存する名前（例：週末に読む本）"><button id="btn_save">この結果を保存</button>
+                        </div>
+                        <div class="saved_area">
+                            <p class="saved_title">保存した検索結果</p>
+                            <ul id="saved_list"></ul>
+                        </div>
                     </div>
-                    <div class="saved_area">
-                        <p class="saved_title">保存した検索結果</p>
-                        <ul id="saved_list"></ul>
+                </details>
+                <!-- ⑰ ステータスで本を検索する（⑱ 普段は閉じておき、見出しを押すと開く） -->
+                <details class="panel status_search_box">
+                    <summary>ステータスで探す</summary>
+                    <div class="panel_body status_search_form">
+                        <label class="filter_check"><input type="checkbox" id="filter_kau"><span>カウ</span></label>
+                        <label class="filter_check"><input type="checkbox" id="filter_katta"><span>カッタ</span></label>
+                        <label class="filter_rating">ヨンダ
+                            <select id="filter_yonda">
+                                <option value="0">指定なし</option>
+                                <option value="1">★ 1つ以上</option>
+                                <option value="2">★ 2つ以上</option>
+                                <option value="3">★ 3つ以上</option>
+                                <option value="4">★ 4つ以上</option>
+                                <option value="5">★ 5つ</option>
+                            </select>
+                        </label>
+                        <label class="filter_rating">ヨム
+                            <select id="filter_yomu">
+                                <option value="0">指定なし</option>
+                                <option value="1">📖 1つ以上</option>
+                                <option value="2">📖 2つ以上</option>
+                                <option value="3">📖 3つ以上</option>
+                                <option value="4">📖 4つ以上</option>
+                                <option value="5">📖 5つ</option>
+                            </select>
+                        </label>
+                        <button id="btn_status_search">この条件で探す</button>
                     </div>
-                </div>
+                </details>
                 <table class="list_box">
                     <thead>
-                        <tr><th class="col_cover">表紙</th><th>題名</th><th>著者</th><th>出版社</th></tr>
+                        <tr><th class="col_cover">表紙</th><th>題名</th><th>著者</th><th>出版社</th><th class="col_status">ステータス</th></tr>
                     </thead>
                     <tbody id="list">
-                        <tr><td colspan="4" class="message">キーワードを入力して検索してください</td></tr>
+                        <tr><td colspan="5" class="message">キーワードを入力して検索してください</td></tr>
                     </tbody>
                 </table>
             </div>
